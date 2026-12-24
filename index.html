@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chess Arena</title>
+  <style>
+    :root {
+      --sky: #0d0905;
+      --gold: #f2b54a;
+      --gold-dim: rgba(242, 181, 74, 0.22);
+      --gold-soft: rgba(242, 181, 74, 0.55);
+      --panel: rgba(13, 9, 5, 0.84);
+      --panel-solid: #16100a;
+      --text: #f7e6c4;
+      --muted: #b89f72;
+      --border: rgba(242, 181, 74, 0.34);
+      --sq-light: #f2d59b;
+      --sq-dark: #593b18;
+      --sq-hi: rgba(242, 181, 74, 0.48);
+      --sq-last: rgba(255, 224, 130, 0.32);
+      color-scheme: dark;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--sky);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Dithered Mountain Background Stage */
+    .stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .stage canvas {
+      position: absolute;
+      display: block;
+      image-rendering: pixelated;
+    }
+
+    .stage canvas:not([data-in]) {
+      visibility: hidden;
+    }
+
+    /* Foreground Arena Layout */
+    .arena-shell {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px 16px 46px;
+      background: radial-gradient(circle at 50% 25%, rgba(13, 9, 5, 0.28), rgba(13, 9, 5, 0.62));
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      max-width: 1080px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    .brand-title {
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--gold);
+      font-size: 1rem;
+    }
+
+    .elo-pill {
+      font-size: 0.82rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--gold-dim);
+      border: 1px solid var(--border);
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      background: rgba(242, 181, 74, 0.16);
+      border-color: var(--gold);
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.primary {
+      background: var(--gold);
+      color: #120b04;
+      font-weight: 700;
+      border-color: var(--gold);
+    }
+
+    button.primary:hover {
+      background: #ffc866;
+    }
+
+    /* Side Account Trigger & Pop-up */
+    .side-account-tab {
+      position: fixed;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 20;
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+      border-right: none;
+      padding: 12px 10px;
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      background: var(--panel-solid);
+      box-shadow: -4px 0 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .account-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      justify-content: flex-end;
+    }
+
+    .account-backdrop.open {
+      display: flex;
+    }
+
+    .account-popup {
+      width: min(410px, 94vw);
+      height: 100%;
+      background: var(--panel-solid);
+      border-left: 1px solid var(--border);
+      padding: 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: -8px 0 28px rgba(0, 0, 0, 0.65);
+    }
+
+    .popup-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .profile-summary {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(242, 181, 74, 0.08);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .avatar-badge {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      background: var(--gold-dim);
+      border: 1px solid var(--gold);
+      display: grid;
+      place-items: center;
+      font-size: 1.7rem;
+      flex-shrink: 0;
+    }
+
+    .section-card {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(242, 181, 74, 0.22);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .row-flex {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    input {
+      flex: 1;
+      min-width: 120px;
+      background: #0d0905;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font: inherit;
+    }
+
+    .avatar-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+    }
+
+    .avatar-opt {
+      padding: 6px 0;
+      font-size: 1.2rem;
+      text-align: center;
+    }
+
+    .avatar-opt.selected {
+      background: var(--gold);
+      color: #120b04;
+      border-color: var(--gold);
+    }
+
+    .list-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 165px;
+      overflow-y: auto;
+    }
+
+    .mini-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(13, 9, 5, 0.72);
+      border: 1px solid rgba(242, 181, 74, 0.16);
+      font-size: 0.86rem;
+    }
+
+    /* Main Board & Lobby */
+    .main-grid {
+      max-width: 1080px;
+      width: 100%;
+      margin: 14px auto;
+      display: grid;
+      grid-template-columns: minmax(280px, 460px) minmax(260px, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 820px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+      .side-account-tab {
+        top: auto;
+        bottom: 44px;
+        transform: none;
+        writing-mode: horizontal-tb;
+        border-radius: 10px 0 0 10px;
+      }
+    }
+
+    .board-card, .side-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      font-size: 0.92rem;
+    }
+
+    .result-banner {
+      display: none;
+      margin-bottom: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(242, 181, 74, 0.18);
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    .result-banner.show {
+      display: block;
+    }
+
+    .chessboard {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      border: 2px solid var(--gold);
+      border-radius: 8px;
+      overflow: hidden;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .sq {
+      position: relative;
+      display: grid;
+      place-items: center;
+      font-size: clamp(1.45rem, 4.6vw, 2.55rem);
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .sq.light {
+      background: var(--sq-light);
+      color: #1b1208;
+    }
+
+    .sq.dark {
+      background: var(--sq-dark);
+      color: #fff3d6;
+    }
+
+    .sq.last-move {
+      box-shadow: inset 0 0 0 999px var(--sq-last);
+    }
+
+    .sq.selected {
+      box-shadow: inset 0 0 0 3px #d97706, inset 0 0 0 999px var(--sq-hi);
+    }
+
+    .sq.legal::after {
+      content: "";
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: rgba(18, 12, 4, 0.45);
+      pointer-events: none;
+    }
+
+    .board-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .moves-log {
+      min-height: 92px;
+      max-height: 160px;
+      overflow-y: auto;
+      background: rgba(13, 9, 5, 0.72);
+      border: 1px solid rgba(242, 181, 74, 0.2);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+
+    .auth-box {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto auto;
+      gap: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .auth-box {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    /* Corner Credit */
+    .creator-credit {
+      position: fixed;
+      right: 12px;
+      bottom: 10px;
+      z-index: 15;
+      font-size: 0.78rem;
+      color: var(--gold);
+      background: rgba(13, 9, 5, 0.82);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      backdrop-filter: blur(6px);
+    }
+  </style>
+</head>
+<body>
+  <!-- Dithered Sand Mountain Background -->
+  <main class="stage" aria-hidden="true">
+    <canvas role="img" aria-label="Sand mountains at night in two dithered colours, the wind lifting sand off their ridges"></canvas>
+  </main>
+
+  <!-- Side Account Menu Trigger -->
+  <button id="openAccountBtn" class="side-account-tab" type="button" aria-haspopup="dialog" aria-controls="accountBackdrop">
+    ACCOUNT
+  </button>
+
+  <!-- Side Account Pop-up Drawer -->
+  <div id="accountBackdrop" class="account-backdrop" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+    <aside class="account-popup">
+      <div class="popup-head">
+        <h2 id="accountTitle" style="margin:0;font-size:1.1rem;color:var(--gold);">Account &amp; Profile</h2>
+        <button id="closeAccountBtn" type="button">Close</button>
+      </div>
+
+      <div class="profile-summary">
+        <div id="popupAvatar" class="avatar-badge">♔</div>
+        <div>
+          <div id="popupName" style="font-weight:700;font-size:1rem;">Guest Player</div>
+          <div id="popupEmail" style="font-size:0.8rem;color:var(--muted);">Not signed in</div>
+          <div id="popupEloLine" style="font-size:0.85rem;color:var(--gold);margin-top:3px;">Elo: 1200</div>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <p class="section-title">Change Name</p>
+        <div class="row-flex">
+          <input id="nameInput" type="text" maxlength="24" placeholder="Enter new nickname" />
+          <button id="saveNameBtn" class="primary" type="button">Save</button>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <p class="section-title">Avatar</p>
+        <div id="avatarGrid" class="avatar-grid"></div>
+      </div>
+
+      <div class="section-card">
+        <p class="section-title">Friends</p>
+        <div class="row-flex">
+          <input id="friendInput" type="text" maxlength="40" placeholder="Friend name or email" />
+          <button id="addFriendBtn" type="button">Add</button>
+        </div>
+        <div id="friendsList" class="list-stack"></div>
+      </div>
+
+      <div class="section-card">
+        <p class="section-title">Match History</p>
+        <div id="historyList" class="list-stack"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Main Chess Arena UI -->
+  <div class="arena-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-title">♛ CHESS ARENA</span>
+        <span id="headerPlayerTag" style="font-size:0.88rem;">Guest</span>
+        <span id="headerEloTag" class="elo-pill">1200 ELO</span>
+      </div>
+
+      <div class="top-actions">
+        <button id="soundToggleBtn" type="button">Sound: On</button>
+        <button id="signOutBtn" type="button" style="display:none;">Sign Out</button>
+      </div>
+    </header>
+
+    <div class="main-grid">
+      <section class="board-card">
+        <div class="status-bar">
+          <strong id="turnStatus">White to move</strong>
+          <span id="syncStatus" style="font-size:0.78rem;color:var(--muted);">Connecting...</span>
+        </div>
+
+        <div id="resultBanner" class="result-banner" role="status"></div>
+
+        <div id="chessboard" class="chessboard" role="grid" aria-label="Chessboard"></div>
+
+        <div class="board-controls">
+          <button id="newGameBtn" class="primary" type="button">New Game</button>
+          <button id="flipBoardBtn" type="button">Flip Board</button>
+          <button id="resignBtn" type="button">Resign</button>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <div class="section-card">
+          <p class="section-title">Player Sign In / Register</p>
+          <div class="auth-box">
+            <input id="authEmail" type="email" placeholder="Email" autocomplete="email" />
+            <input id="authPassword" type="password" placeholder="Password (6+)" autocomplete="current-password" />
+            <button id="loginBtn" class="primary" type="button">Sign In</button>
+            <button id="signupBtn" type="button">Sign Up</button>
+          </div>
+          <small id="authMessage" style="color:var(--muted);">Sign in with Email/Password to sync profile, Elo, friends, and history.</small>
+        </div>
+
+        <div class="section-card">
+          <p class="section-title">Move History</p>
+          <div id="movesLog" class="moves-log">No moves yet.</div>
+        </div>
+      </aside>
+    </div>
+
+    <div aria-hidden="true"></div>
+  </div>
+
+  <div class="creator-credit">Made by Abhinav Sharma</div>
+
+  <!-- Firebase & Chess Arena App -->
+  <script type="module">
+    import { initializeApp } from "https://esm.sh/firebase@13.5.1/app";
+    import { getAnalytics, isSupported as isAnalyticsSupported } from "https://esm.sh/firebase@13.5.1/analytics";
+    import {
+      getAuth,
+      onAuthStateChanged,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      signOut,
+      updateProfile
+    } from "https://esm.sh/firebase@13.5.1/auth";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      arrayUnion,
+      serverTimestamp
+    } from "https://esm.sh/firebase@13.5.1/firestore";
+
+    // Your web app's Firebase configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyDyxY0OF6d1Gq-9z1OuW4Q0EjDzqxfC2LM",
+      authDomain: "chess-arena-722b1.firebaseapp.com",
+      projectId: "chess-arena-722b1",
+      storageBucket: "chess-arena-722b1.firebasestorage.app",
+      messagingSenderId: "812217775861",
+      appId: "1:812217775861:web:99981b87ef39ce663d77bc",
+      measurementId: "G-P2W4845F7K"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    isAnalyticsSupported().then((ok) => {
+      if (ok) getAnalytics(app);
+    }).catch(() => {});
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // --- Dithered Sand Mountain Background ---
+    const TAU = Math.PI * 2;
+    const frac = (v) => v - Math.floor(v);
+    const hash = (n) => {
+      let t = (n * 0x9e3779b9) >>> 0;
+      t = Math.imul(t ^ (t >>> 16), 0x21f0aaad);
+      t = Math.imul(t ^ (t >>> 15), 0x735a2d97);
+      return ((t ^ (t >>> 15)) >>> 0) / 4294967296;
+    };
+    const hash2 = (x, y, seed) => hash((x * 73856093) ^ (y * 19349663) ^ (seed * 83492791));
+
+    function noise(x, y, seed, wrap = 0) {
+      const xi = Math.floor(x);
+      const yi = Math.floor(y);
+      const [xf, yf] = [x - xi, y - yi];
+      const u = xf * xf * (3 - 2 * xf);
+      const v = yf * yf * (3 - 2 * yf);
+      const x0 = wrap ? ((xi % wrap) + wrap) % wrap : xi;
+      const x1 = wrap ? (x0 + 1) % wrap : xi + 1;
+      const a = hash2(x0, yi, seed);
+      const b = hash2(x1, yi, seed);
+      const c = hash2(x0, yi + 1, seed);
+      const d = hash2(x1, yi + 1, seed);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    }
+
+    const BAYER = Float32Array.from(
+      [
+        0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33,
+        9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21,
+      ],
+      (v) => (v + 0.5) / 64,
+    );
+
+    const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const smooth = (a, b, x) => {
+      const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+
+    function dithered(width, height, [bright, dim], fill) {
+      const light = new Float32Array(width * height);
+      const [b, d] = [rgb(bright), rgb(dim)];
+      let image = null;
+      return (ctx, p) => {
+        light.fill(0);
+        fill(light, p);
+        image ??= ctx.createImageData(width, height);
+        const data = image.data;
+        for (let j = 0, k = 0; j < height; j++) {
+          const row = (j & 7) * 8;
+          for (let i = 0; i < width; i++, k++) {
+            const c = light[k] > BAYER[row + (i & 7)] ? b : d;
+            const o = k * 4;
+            data[o] = c[0];
+            data[o + 1] = c[1];
+            data[o + 2] = c[2];
+            data[o + 3] = 255;
+          }
+        }
+        ctx.putImageData(image, 0, 0);
+      };
+    }
+
+    function starfield(width, height, seed, density) {
+      const stars = [];
+      for (let j = 2; j < height - 2; j++)
+        for (let i = 2; i < width - 2; i++) {
+          if (hash2(i, j, seed) > density) continue;
+          const kind = hash2(i, j, seed + 1);
+          stars.push([j * width + i, kind, hash2(i, j, seed + 2), 1 + Math.floor(hash2(i, j, seed + 3) * 3)]);
+        }
+      return (light, p) => {
+        for (const [k, kind, phase, turns] of stars) {
+          const wave = 0.5 + 0.5 * Math.cos(TAU * (p * turns + phase));
+          if (kind < 0.55) light[k] = 1;
+          else if (kind < 0.94) light[k] = 0.15 + 0.85 * wave;
+          else {
+            light[k] = 1;
+            if (wave > 0.86) light[k - 1] = light[k + 1] = light[k - width] = light[k + width] = 1;
+          }
+        }
+      };
+    }
+
+    const [EYE, FLOOR, LIFT] = [2.2, 12, 1.1];
+    const PEAKS = [
+      [0.3, 16, 9.2, 0.8, 1.35, 0.48, 13, 0.02, 5, 0.74, 7, 0.27, 9, 0.63, 8],
+      [-2.5, 16.5, 8, 0.6, 1.35, 0.5, 6, 0.72, 6, 0.3, 5],
+      [3.1, 19, 9.7, 0.8, 1.35, 0.52, 4, 0, 12, 0.77, 7, 0.24, 8, 0.86, 8],
+      [5.4, 19.6, 8.7, 0.6, 1.35, 0, 6, 0.77, 6],
+      [-12.4, 23, 9.2, 0.8, 1.3, 0.5, 8, 0.78, 10, 0.02, 8, 0.25, 6],
+      [-7.3, 21, 9, 0.8, 1.3, 0.5, 7, 0.77, 10, 0.02, 7, 0.25, 6],
+      [7.9, 24, 9.4, 0.8, 1.3, 0.5, 5, 0.78, 10, 0, 10, 0.25, 6],
+      [11.5, 22, 8.5, 0.8, 1.3, 0.5, 6, 0.77, 9, 0, 9, 0.25, 6],
+      [-24.9, 42, 13.15, 0.8, 1.15, 0.5, 14, 0.75, 10, 0.02, 12],
+      [-21.5, 42.5, 12.2, 0.6, 1.15, 0.45, 6, 0.75, 8, 0.05, 8],
+      [-17.2, 38, 13.5, 0.8, 1.4, 0.47, 11, 0.72, 10, 0.04, 9],
+      [-14.9, 45, 13.75, 0.8, 1.2, 0.52, 13, 0.8, 10, 0.98, 12],
+      [-4.9, 40, 14, 0.8, 1.3, 0.5, 12, 0.75, 10, 0.02, 12],
+      [3.9, 45, 14.6, 0.8, 1.3, 0.5, 13, 0.75, 11, 0.02, 13],
+      [11.4, 41, 13.3, 0.8, 1.15, 0.5, 12, 0.7, 10, 0.02, 12],
+      [17.2, 43, 14.5, 0.8, 1.4, 0.5, 12, 0.78, 10, 0.02, 10],
+      [19.6, 43.5, 13.2, 0.6, 1.4, 0, 7, 0.75, 8],
+      [21.7, 39, 12.4, 0.8, 1.25, 0.5, 10, 0.75, 10, 0.02, 14],
+      [-2, 10.5, 6, 1.6, 1.35, 0.5, 8, 0.98, 7, 0.76, 5, 0.25, 5],
+      [4.8, 11.5, 5.9, 1.4, 1.35, 0.5, 6, 0.76, 5, 0, 7, 0.25, 5],
+      [-6.3, 12, 5.8, 1.4, 1.35, 0.5, 7, 0.76, 5, 0.98, 6, 0.25, 5],
+    ];
+
+    const RIDGES = [];
+    const ridge = (x, z, h, turn, length, jag, slope, seed) => {
+      const [ux, uz, n] = [Math.cos(TAU * turn), Math.sin(TAU * turn), Math.max(2, Math.round(length / (0.05 * z)))];
+      const line = [slope, x, z, h];
+      for (let k = 1; k <= n; k++) {
+        const [t, w] = [k / n, k < n ? (k % 2 ? -0.5 : 0.5) * (0.3 + 0.7 * hash(seed * 97 + k)) : 0];
+        line.push(x + ux * length * t - uz * w * 0.3, z + uz * length * t + ux * w * 0.3, h * (1 - t) ** 1.3 + jag * w * (1 - t));
+      }
+      RIDGES.push(line);
+      return line;
+    };
+
+    PEAKS.forEach(([x, z, h, jag, slope, ...arms], p) => {
+      for (let a = 0; a < arms.length; a += 2) {
+        const [line, out] = [ridge(x, z, h, arms[a], arms[a + 1], jag, slope, p * 16 + a), Math.cos(TAU * arms[a])];
+        if (Math.abs(out) < 0.7 || z > 30) continue;
+        for (let k = 7; k < line.length - 6; k += 9) {
+          const top = line[k + 2];
+          ridge(line[k], line[k + 1], top, 0.75 + 0.06 * Math.sign(out), Math.min(7, top / 0.55), jag / 2, slope, p * 16 + a + k * 7 + 500);
+        }
+      }
+    });
+
+    const SPAN = Float64Array.from(
+      RIDGES.flatMap(([slope, ...at]) =>
+        Array.from({ length: at.length / 3 - 1 }, (_, k) => {
+          const [x0, z0, h0, x1, z1, h1] = at.slice(k * 3, k * 3 + 6);
+          const reach = (Math.max(h0, h1) + FLOOR) / slope;
+          return [x0, z0, h0, x1, z1, h1, Math.min(x0, x1) - reach, Math.max(x0, x1) + reach, Math.min(z0, z1) - reach, Math.max(z0, z1) + reach, slope];
+        }),
+      )
+        .sort((a, b) => Math.max(b[2], b[5]) - Math.max(a[2], a[5]))
+        .flat(),
+    );
+
+    const GRID = Array.from({ length: 80 * 31 }, () => []);
+    for (let k = 0; k < SPAN.length; k += 11)
+      for (let i = Math.max(0, Math.floor(SPAN[k + 6] / 2) + 40); i <= Math.min(79, Math.floor(SPAN[k + 7] / 2) + 40); i++)
+        for (let j = Math.max(0, Math.floor(SPAN[k + 8] / 2)); j <= Math.min(30, Math.floor(SPAN[k + 9] / 2)); j++) GRID[i * 31 + j].push(k);
+
+    const relief = (x, z) => {
+      let top = -FLOOR;
+      for (const k of GRID[(Math.floor(x / 2) + 40) * 31 + Math.floor(z / 2)] ?? []) {
+        if (Math.max(SPAN[k + 2], SPAN[k + 5]) <= top) break;
+        if (x < SPAN[k + 6] || x > SPAN[k + 7] || z < SPAN[k + 8] || z > SPAN[k + 9]) continue;
+        const [x0, z0, h0, ax, az] = [SPAN[k], SPAN[k + 1], SPAN[k + 2], SPAN[k + 3] - SPAN[k], SPAN[k + 4] - SPAN[k + 1]];
+        const t = Math.max(0, Math.min(1, ((x - x0) * ax + (z - z0) * az) / (ax * ax + az * az)));
+        const h = h0 + (SPAN[k + 5] - h0) * t - SPAN[k + 10] * Math.hypot(x - x0 - ax * t, z - z0 - az * t);
+        if (h > top) top = h;
+      }
+      return LIFT * top * (0.55 + 0.05 * Math.max(0, top));
+    };
+
+    const SURVEYS = new Map();
+    function lens(width, height) {
+      const half = Math.min(width, height) / 2;
+      const [hw, hh] = [width / 2 / half, height / 2 / half];
+      const f = 2.5 + (0.65 * hh) / hw;
+      return [half, f, -0.59 * hh + (f * (relief(0.3, 16) - EYE)) / 16];
+    }
+
+    function survey(width, height) {
+      const key = `${width}x${height}`;
+      if (SURVEYS.has(key)) return () => true;
+      const [half, f, horizon] = lens(width, height);
+      const n = width * height;
+      const ys = Float32Array.from({ length: height }, (_, j) => (j + 0.5 - height / 2) / half);
+      const [nx, ny, nz, up, rim, far] = [...Array.from({ length: 5 }, () => new Float32Array(n)), new Float32Array(n).fill(-1)];
+      const e = 0.01;
+      let i = 0;
+      return (until) => {
+        for (; i < width && performance.now() < until; i++) {
+          const sx = (i + 0.5 - width / 2) / half / f;
+          const steep = 4 * Math.hypot(1, sx);
+          let j = height - 1;
+          for (let d = 1; d < 60 && j >= 0;) {
+            const x = sx * d;
+            const h = relief(x, d);
+            if (ys[j] >= horizon + (f * (EYE - h)) / d) {
+              const gx = (relief(x + e, d) - relief(x - e, d)) / (2 * e);
+              const gz = (relief(x, d + e) - relief(x, d - e)) / (2 * e);
+              const l = Math.hypot(gx, 1, gz);
+              while (j >= 0 && ys[j] >= horizon + (f * (EYE - h)) / d) {
+                const k = j * width + i;
+                [nx[k], ny[k], nz[k], up[k], far[k]] = [-gx / l, 1 / l, -gz / l, h, d];
+                j--;
+              }
+              if (j < 0) break;
+            }
+            const fall = (ys[j] - horizon) / f + steep;
+            if (fall <= 0) break;
+            d += Math.max(0.002 * d, (EYE - ((ys[j] - horizon) * d) / f - h) / fall);
+          }
+          for (; j >= 0 && ys[j] > horizon; j--) [ny[j * width + i], far[j * width + i]] = [1, 60];
+          for (let r = 0, run = 0; r < height; r++) {
+            const [k, above] = [r * width + i, r > 0 ? far[(r - 1) * width + i] : -1];
+            run = above < 0 || above > far[k] * 1.1 ? 0 : run + 1;
+            rim[k] = far[k] < 0 ? j - r : run;
+          }
+        }
+        if (i < width) return false;
+        SURVEYS.set(key, [nx, ny, nz, up, rim, far]);
+        return true;
+      };
+    }
+
+    function mountain(width, height) {
+      survey(width, height)(Infinity);
+      const [half, f, horizon] = lens(width, height);
+      const n = width * height;
+      const lines = Float32Array.from({ length: width }, (_, i) => LIFT * (6.2 + 0.8 * (noise(((i + 0.5 - width / 2) / half) * 6, 0.5, 4) - 0.5)));
+      const [nx, ny, nz, up, rim, far] = SURVEYS.get(`${width}x${height}`);
+      const spot = (x, z) => [width / 2 + ((f * x) / z) * half, height / 2 + (horizon + (f * (EYE - relief(x, z))) / z) * half];
+      const winds = [
+        [0.3, 16, 1.1, 16.1],
+        [3.1, 19, 4, 19],
+        [0.3, 16, -0.5, 16.1],
+        [-2, 10.5, -1.2, 10.4],
+      ].map(([x, z, ax, az]) => [...spot(x, z), ...spot(ax, az), (12 / z) * half]);
+      const stars = starfield(width, height, 31, 0.004);
+      return dithered(width, height, ["#f2b54a", "#0d0905"], (light, p) => {
+        stars(light, p);
+        const az = -Math.PI * (0.05 + 0.06 * Math.sin(TAU * p));
+        const [lx, ly, lz] = [Math.cos(0.35) * Math.cos(az), Math.sin(0.35), Math.cos(0.35) * Math.sin(az)];
+        for (let k = 0; k < n; k++) {
+          const d = far[k];
+          if (d < 0) {
+            if (rim[k] < 8) light[k] = hash(k * 3 + 11) < 0.3 * Math.exp(-rim[k] / 2.5) ? 0.5 : 0;
+            continue;
+          }
+          const [h, line] = [up[k], lines[k % width]];
+          const lit = smooth(0.44, 0.5, nx[k] * lx + ny[k] * ly + nz[k] * lz);
+          const near = 0.1 + (0.45 + 0.35 * smooth(-2, line, h)) * lit + 0.15 * smooth(line - 0.4, line + 0.4, h) + 0.25 * Math.exp(-rim[k] / 2.5);
+          light[k] = 0.14 + (near - 0.14) * Math.exp(-Math.max(0, d - 14) / 20);
+        }
+        for (let m = 0; m < 160; m++) {
+          const s = frac(p - (m % 4) / 4 - 0.04 * hash(m * 17 + 5)) / 0.3;
+          if (s >= 1) continue;
+          const a = smooth(0, 0.1, s) * (1 - s) ** 1.2;
+          if (a < 0.1) continue;
+          const t = hash(m * 5 + 2) ** 3;
+          const [tx, ty, ax, ay, reach] = winds[m % 4];
+          const i = Math.floor(tx + (ax - tx) * t + s * reach * (0.35 + 0.5 * hash(m * 3 + 4)));
+          const j = Math.floor(ty + (ay - ty) * t + s * reach * (0.08 * s - 0.03 - 0.12 * hash(m * 7 + 6)));
+          if (i < 0 || j < 0 || i >= width || j >= height) continue;
+          const k = j * width + i;
+          if (far[k] < 0 || light[k] < 0.5) light[k] = a > 0.3 ? 1 : 0.55;
+        }
+      });
+    }
+
+    const SHORT = 135;
+    const SECONDS = 16;
+    const FPS = 30;
+    const stage = document.querySelector(".stage");
+    const canvas = stage.querySelector("canvas");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+    let paint = null, made = "", laying = "", settle = 0, clock = 0;
+
+    function fit() {
+      const dpr = window.devicePixelRatio || 1;
+      const [vw, vh] = [stage.clientWidth, stage.clientHeight];
+      if (vw <= 0 || vh <= 0) return;
+      const times = Math.max(1, Math.round((Math.min(vw, vh) * dpr) / SHORT));
+      const [w, h] = [Math.ceil((vw * dpr) / times), Math.ceil((vh * dpr) / times)];
+      clearTimeout(settle);
+      if (`${w}x${h}` === made) place(w, h, times / dpr);
+      else if (!paint) lay(w, h);
+      else {
+        place(canvas.width, canvas.height, Math.max(vw / canvas.width, vh / canvas.height));
+        settle = setTimeout(() => lay(w, h), 250);
+      }
+    }
+
+    function lay(w, h) {
+      const key = `${w}x${h}`;
+      if (key === laying) return;
+      laying = key;
+      const step = survey(w, h);
+      const go = () => {
+        if (laying !== key) return;
+        if (!step(performance.now() + 16)) return void setTimeout(go);
+        laying = "";
+        canvas.width = w;
+        canvas.height = h;
+        paint = mountain(w, h);
+        made = key;
+        fit();
+        draw();
+        canvas.dataset.in = "";
+        update();
+      };
+      setTimeout(go);
+    }
+
+    function place(w, h, scale) {
+      const dpr = window.devicePixelRatio || 1;
+      const [cw, ch] = [w * scale, h * scale];
+      canvas.style.width = `${cw}px`;
+      canvas.style.height = `${ch}px`;
+      canvas.style.left = `${Math.floor(((stage.clientWidth - cw) / 2) * dpr) / dpr}px`;
+      canvas.style.top = `${Math.floor(((stage.clientHeight - ch) / 2) * dpr) / dpr}px`;
+    }
+
+    function draw() {
+      if (!paint) return;
+      ctx.imageSmoothingEnabled = false;
+      paint(ctx, frac(clock / SECONDS));
+    }
+
+    let [raf, last, seen] = [0, 0, true];
+    const tick = (now) => {
+      raf = requestAnimationFrame(tick);
+      if (last && now - last < 1000 / FPS - 3) return;
+      if (last) clock += Math.min(0.1, (now - last) / 1000);
+      last = now;
+      draw();
+    };
+
+    function update() {
+      const live = !!paint && seen && !document.hidden && !still.matches;
+      if (live && !raf) {
+        last = 0;
+        raf = requestAnimationFrame(tick);
+      } else if (!live && raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        draw();
+      }
+    }
+
+    new IntersectionObserver(([entry]) => {
+      seen = !!entry?.isIntersecting;
+      update();
+    }).observe(stage);
+    new ResizeObserver(fit).observe(stage);
+    document.addEventListener("visibilitychange", update);
+    still.addEventListener("change", update);
+
+    // --- Sound Feedback ---
+    let soundOn = true;
+    function beep(freq = 440, dur = 0.07) {
+      if (!soundOn) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ac = new AudioCtx();
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, ac.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start();
+        osc.stop(ac.currentTime + dur);
+      } catch {}
+    }
+
+    // --- Chess Board State & Rules ---
+    const GLYPHS = {
+      wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
+      bK: "♚", bQ: "♛", bR: "♜", bB: "♝", bN: "♞", bP: "♟",
+    };
+
+    const INIT_BOARD = () => [
+      ["bR", "bN", "bB", "bQ", "bK", "bB", "bN", "bR"],
+      ["bP", "bP", "bP", "bP", "bP", "bP", "bP", "bP"],
+      [null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null],
+      ["wP", "wP", "wP", "wP", "wP", "wP", "wP", "wP"],
+      ["wR", "wN", "wB", "wQ", "wK", "wB", "wN", "wR"],
+    ];
+
+    let board = INIT_BOARD();
+    let turn = "w";
+    let selected = null;
+    let legalMoves = [];
+    let lastMove = null;
+    let moveHistory = [];
+    let flipped = false;
+    let gameOver = false;
+
+    const files = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const alg = (r, c) => `${files[c]}${8 - r}`;
+    const inBounds = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+    const colorOf = (p) => (p ? p[0] : null);
+    const typeOf = (p) => (p ? p[1] : null);
+    const resultBanner = document.getElementById("resultBanner");
+
+    function showBanner(msg) {
+      resultBanner.textContent = msg;
+      resultBanner.classList.add("show");
+    }
+
+    function clearBanner() {
+      resultBanner.textContent = "";
+      resultBanner.classList.remove("show");
+    }
+
+    function pseudoMoves(b, r, c) {
+      const p = b[r][c];
+      if (!p) return [];
+      const col = colorOf(p);
+      const t = typeOf(p);
+      const out = [];
+
+      const pushSlide = (dr, dc) => {
+        let nr = r + dr, nc = c + dc;
+        while (inBounds(nr, nc)) {
+          const target = b[nr][nc];
+          if (!target) {
+            out.push([nr, nc]);
+          } else {
+            if (colorOf(target) !== col) out.push([nr, nc]);
+            break;
+          }
+          nr += dr;
+          nc += dc;
+        }
+      };
+
+      if (t === "P") {
+        const dir = col === "w" ? -1 : 1;
+        const startRow = col === "w" ? 6 : 1;
+        if (inBounds(r + dir, c) && !b[r + dir][c]) {
+          out.push([r + dir, c]);
+          if (r === startRow && !b[r + 2 * dir][c]) out.push([r + 2 * dir, c]);
+        }
+        for (const dc of [-1, 1]) {
+          const nc = c + dc;
+          if (inBounds(r + dir, nc) && b[r + dir][nc] && colorOf(b[r + dir][nc]) !== col) {
+            out.push([r + dir, nc]);
+          }
+        }
+      } else if (t === "N") {
+        for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (inBounds(nr, nc) && colorOf(b[nr][nc]) !== col) out.push([nr, nc]);
+        }
+      } else if (t === "B") {
+        for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) pushSlide(dr, dc);
+      } else if (t === "R") {
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) pushSlide(dr, dc);
+      } else if (t === "Q") {
+        for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]]) pushSlide(dr, dc);
+      } else if (t === "K") {
+        for (const [dr, dc] of [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (inBounds(nr, nc) && colorOf(b[nr][nc]) !== col) out.push([nr, nc]);
+        }
+      }
+      return out;
+    }
+
+    function applyMove(b, r0, c0, r1, c1) {
+      const copy = b.map((row) => [...row]);
+      let piece = copy[r0][c0];
+      copy[r0][c0] = null;
+      if (typeOf(piece) === "P" && (r1 === 0 || r1 === 7)) {
+        piece = `${colorOf(piece)}Q`;
+      }
+      copy[r1][c1] = piece;
+      return copy;
+    }
+
+    function renderBoard() {
+      const el = document.getElementById("chessboard");
+      el.innerHTML = "";
+      for (let vr = 0; vr < 8; vr++) {
+        for (let vc = 0; vc < 8; vc++) {
+          const r = flipped ? 7 - vr : vr;
+          const c = flipped ? 7 - vc : vc;
+          const piece = board[r][c];
+          const sq = document.createElement("div");
+          sq.className = `sq ${(r + c) % 2 === 0 ? "light" : "dark"}`;
+          sq.setAttribute("role", "gridcell");
+          sq.setAttribute("aria-label", `${alg(r, c)} ${piece ? GLYPHS[piece] : "empty"}`);
+
+          if (lastMove && ((lastMove.from[0] === r && lastMove.from[1] === c) || (lastMove.to[0] === r && lastMove.to[1] === c))) {
+            sq.classList.add("last-move");
+          }
+          if (selected && selected[0] === r && selected[1] === c) {
+            sq.classList.add("selected");
+          }
+          if (legalMoves.some(([mr, mc]) => mr === r && mc === c)) {
+            sq.classList.add("legal");
+          }
+          if (piece) sq.textContent = GLYPHS[piece];
+
+          sq.addEventListener("click", () => onSquareClick(r, c));
+          el.appendChild(sq);
+        }
+      }
+
+      document.getElementById("turnStatus").textContent = gameOver
+        ? "Match finished"
+        : `${turn === "w" ? "White" : "Black"} to move`;
+
+      const logEl = document.getElementById("movesLog");
+      if (!moveHistory.length) {
+        logEl.textContent = "No moves yet.";
+      } else {
+        const pairs = [];
+        for (let i = 0; i < moveHistory.length; i += 2) {
+          pairs.push(`${Math.floor(i / 2) + 1}. ${moveHistory[i]}${moveHistory[i + 1] ? ` ${moveHistory[i + 1]}` : ""}`);
+        }
+        logEl.textContent = pairs.join("  •  ");
+      }
+    }
+
+    function onSquareClick(r, c) {
+      if (gameOver) return;
+      const piece = board[r][c];
+      if (selected) {
+        const [sr, sc] = selected;
+        if (legalMoves.some(([mr, mc]) => mr === r && mc === c)) {
+          const movingPiece = board[sr][sc];
+          const captured = board[r][c];
+          const kingCaptured = typeOf(captured) === "K";
+          board = applyMove(board, sr, sc, r, c);
+          lastMove = { from: [sr, sc], to: [r, c] };
+          moveHistory.push(`${alg(sr, sc)}→${alg(r, c)}`);
+          selected = null;
+          legalMoves = [];
+          beep(captured ? 560 : 420, 0.08);
+
+          if (kingCaptured) {
+            gameOver = true;
+            const winner = colorOf(movingPiece) === "w" ? "White" : "Black";
+            const delta = colorOf(movingPiece) === "w" ? 12 : -8;
+            recordMatchResult(`${winner} won by capture`, delta);
+            showBanner(`${winner} wins! Tap New Game to play again.`);
+          } else {
+            turn = turn === "w" ? "b" : "w";
+          }
+          renderBoard();
+          return;
+        }
+      }
+
+      if (piece && colorOf(piece) === turn) {
+        selected = [r, c];
+        legalMoves = pseudoMoves(board, r, c);
+        beep(360, 0.04);
+      } else {
+        selected = null;
+        legalMoves = [];
+      }
+      renderBoard();
+    }
+
+    function resetGame() {
+      board = INIT_BOARD();
+      turn = "w";
+      selected = null;
+      legalMoves = [];
+      lastMove = null;
+      moveHistory = [];
+      gameOver = false;
+      clearBanner();
+      renderBoard();
+    }
+
+    // --- Account Profile, Elo, History, Friends ---
+    const AVATARS = ["♔", "♕", "♖", "♗", "♘", "♙", "♚", "♛", "♜", "♝", "♞", "⚡"];
+    let profile = {
+      name: "Guest Player",
+      avatar: "♔",
+      elo: 1200,
+      friends: [],
+      history: [],
+    };
+
+    function renderAccountUI() {
+      const user = auth.currentUser;
+      document.getElementById("headerPlayerTag").textContent = profile.name;
+      document.getElementById("headerEloTag").textContent = `${profile.elo} ELO`;
+      document.getElementById("popupAvatar").textContent = profile.avatar;
+      document.getElementById("popupName").textContent = profile.name;
+      document.getElementById("popupEmail").textContent = user ? user.email : "Local session (sign in to sync)";
+      document.getElementById("popupEloLine").textContent = `Elo Rating: ${profile.elo}`;
+      document.getElementById("nameInput").value = profile.name;
+      document.getElementById("signOutBtn").style.display = user ? "inline-block" : "none";
+
+      const grid = document.getElementById("avatarGrid");
+      grid.innerHTML = "";
+      AVATARS.forEach((av) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `avatar-opt ${profile.avatar === av ? "selected" : ""}`;
+        b.textContent = av;
+        b.addEventListener("click", async () => {
+          profile.avatar = av;
+          renderAccountUI();
+          await persistProfile();
+        });
+        grid.appendChild(b);
+      });
+
+      const fList = document.getElementById("friendsList");
+      fList.innerHTML = profile.friends.length
+        ? profile.friends.map((f) => `<div class="mini-item"><span>${f}</span></div>`).join("")
+        : `<div class="mini-item"><span>No friends added yet.</span></div>`;
+
+      const hList = document.getElementById("historyList");
+      hList.innerHTML = profile.history.length
+        ? profile.history.slice().reverse().map((h) => `<div class="mini-item"><span>${h}</span></div>`).join("")
+        : `<div class="mini-item"><span>No games recorded yet.</span></div>`;
+    }
+
+    async function persistProfile() {
+      const user = auth.currentUser;
+      if (!user) return;
+      try {
+        await setDoc(doc(db, "players", user.uid), {
+          name: profile.name,
+          avatar: profile.avatar,
+          elo: profile.elo,
+          friends: profile.friends,
+          history: profile.history,
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+        document.getElementById("syncStatus").textContent = "Synced";
+      } catch {
+        document.getElementById("syncStatus").textContent = "Offline / Rules pending";
+      }
+    }
+
+    async function recordMatchResult(summary, delta) {
+      profile.elo = Math.max(100, profile.elo + delta);
+      const sign = delta >= 0 ? `+${delta}` : `${delta}`;
+      profile.history.push(`${summary} (${sign} Elo)`);
+      renderAccountUI();
+      await persistProfile();
+    }
+
+    // Account Pop-up Controls
+    const backdrop = document.getElementById("accountBackdrop");
+    document.getElementById("openAccountBtn").addEventListener("click", () => {
+      renderAccountUI();
+      backdrop.classList.add("open");
+    });
+    document.getElementById("closeAccountBtn").addEventListener("click", () => {
+      backdrop.classList.remove("open");
+    });
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) backdrop.classList.remove("open");
+    });
+
+    document.getElementById("saveNameBtn").addEventListener("click", async () => {
+      const val = document.getElementById("nameInput").value.trim();
+      if (!val) return;
+      profile.name = val;
+      if (auth.currentUser) {
+        try { await updateProfile(auth.currentUser, { displayName: val }); } catch {}
+      }
+      renderAccountUI();
+      await persistProfile();
+    });
+
+    document.getElementById("addFriendBtn").addEventListener("click", async () => {
+      const inp = document.getElementById("friendInput");
+      const friend = inp.value.trim();
+      if (!friend) return;
+      if (!profile.friends.includes(friend)) {
+        profile.friends.push(friend);
+        if (auth.currentUser) {
+          try { await updateDoc(doc(db, "players", auth.currentUser.uid), { friends: arrayUnion(friend) }); } catch {}
+        }
+      }
+      inp.value = "";
+      renderAccountUI();
+      await persistProfile();
+    });
+
+    // Auth Actions
+    const authMsg = document.getElementById("authMessage");
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      const email = document.getElementById("authEmail").value.trim();
+      const pass = document.getElementById("authPassword").value;
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+        authMsg.textContent = "Signed in.";
+      } catch (err) {
+        authMsg.textContent = err.message;
+      }
+    });
+
+    document.getElementById("signupBtn").addEventListener("click", async () => {
+      const email = document.getElementById("authEmail").value.trim();
+      const pass = document.getElementById("authPassword").value;
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email, pass);
+        const defaultName = email.split("@")[0] || "Player";
+        profile.name = defaultName;
+        await updateProfile(cred.user, { displayName: defaultName });
+        await persistProfile();
+        authMsg.textContent = "Account created and signed in.";
+      } catch (err) {
+        authMsg.textContent = err.message;
+      }
+    });
+
+    document.getElementById("signOutBtn").addEventListener("click", async () => {
+      await signOut(auth);
+      profile = {
+        name: "Guest Player",
+        avatar: "♔",
+        elo: 1200,
+        friends: [],
+        history: [],
+      };
+      renderAccountUI();
+    });
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        document.getElementById("syncStatus").textContent = "Guest mode";
+        renderAccountUI();
+        return;
+      }
+      document.getElementById("syncStatus").textContent = "Loading profile...";
+      try {
+        const snap = await getDoc(doc(db, "players", user.uid));
+        if (snap.exists()) {
+          profile = { ...profile, ...snap.data() };
+        } else {
+          profile.name = user.displayName || user.email.split("@")[0] || "Player";
+          await persistProfile();
+        }
+        document.getElementById("syncStatus").textContent = "Synced";
+      } catch {
+        document.getElementById("syncStatus").textContent = "Connected";
+      }
+      renderAccountUI();
+    });
+
+    // Game Buttons
+    document.getElementById("newGameBtn").addEventListener("click", resetGame);
+    document.getElementById("flipBoardBtn").addEventListener("click", () => {
+      flipped = !flipped;
+      renderBoard();
+    });
+    document.getElementById("resignBtn").addEventListener("click", () => {
+      if (gameOver) return;
+      gameOver = true;
+      const side = turn === "w" ? "White" : "Black";
+      recordMatchResult(`Resigned as ${side}`, -6);
+      showBanner(`${side} resigned. Tap New Game to start again.`);
+      renderBoard();
+    });
+    document.getElementById("soundToggleBtn").addEventListener("click", (e) => {
+      soundOn = !soundOn;
+      e.target.textContent = `Sound: ${soundOn ? "On" : "Off"}`;
+    });
+
+    renderBoard();
+    renderAccountUI();
+  </script>
+</body>
+</html>
